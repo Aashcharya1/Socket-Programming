@@ -1,98 +1,118 @@
 # Socket Programming-I Lab Assignment
+**Multi-Client TCP Chat Servers**
 
-## Author
-- Name: [Your Name]
-- Roll Number: [Your Roll Number]
-- Course: Computer Networks (Socket Programming-I Lab)
+## 👤 Author Information
+- **Name:** Aashcharya Gorakh
+- **Roll Number:** B23ES1001
+- **Course:** Computer Networks (Socket Programming-2 Lab)
 
-## Overview
-This submission contains three multi-client IPv4 TCP chat servers that broadcast messages to all connected clients except the sender:
+## 📝 Overview
+This project contains three distinct implementations of a multi-client IPv4 TCP chat server, alongside a universal client. Each server broadcasts messages received from any client to all other currently connected clients in real-time.
 
-- `server_poll.c`: Q1 implementation using `poll()` (I/O multiplexing, no threads/processes)
-- `server_thread.c`: Q2 implementation using `pthread` (one thread per client)
-- `server_select.c`: Q3 implementation using `select()` (I/O multiplexing, no threads/processes)
-- `client.c`: common chat client for testing all servers
+The three architectures explore different concurrency models:
+1. **`server_poll.c` (Question 1):** I/O Multiplexing using the `poll()` system call.
+2. **`server_thread.c` (Question 2):** Multithreading using POSIX threads (`pthreads`).
+3. **`server_select.c` (Question 3):** Legacy I/O Multiplexing using the `select()` system call.
 
-All servers:
-- Use `socket()`, `setsockopt(SO_REUSEADDR)`, `bind()`, `listen()`, `accept()`
-- Support concurrent client communication
-- Broadcast received messages to all other active clients
-- Handle client disconnects gracefully
-- Remove dead sockets dynamically
+## 📁 Current File Structure
 
-## Input/Output Format
-- Input from client: plain text lines entered in terminal (up to 1024 bytes per `recv` read)
-- Server output to clients: messages prefixed with sender identity
-  - Format: `[Client <socket_fd>]: <message>`
-- Server terminal logs:
-  - Client connection events (`connected from IP:PORT`)
-  - Client disconnection events (`Client <fd> disconnected`)
-  - Rejection logs when server is full / limits are reached
-
-## File-to-Question Mapping
-- Q1 -> `server_poll.c`
-- Q2 -> `server_thread.c`
-- Q3 -> `server_select.c`
-
-## Compilation Instructions (Linux)
-Use GCC on Linux/WSL (POSIX sockets + pthreads).
-
-If you are on Windows, run these commands inside WSL (Ubuntu) because the code uses POSIX headers such as `arpa/inet.h` and `sys/socket.h`.
-
-```bash
-gcc -Wall -Wextra -pedantic server_poll.c -o server_poll
-gcc -Wall -Wextra -pedantic server_thread.c -o server_thread -pthread
-gcc -Wall -Wextra -pedantic server_select.c -o server_select
-gcc -Wall -Wextra -pedantic client.c -o client
+```text
+Socket-Programming/
+├── .git/
+├── B23ES1001_CN_Lab2.pdf
+├── README.md
+├── client.c
+├── server_poll.c
+├── server_thread.c
+├── server_select.c
+├── client
+├── server_poll
+├── server_thread
+├── server_select
+└── public/
+	├── Q1.png
+	├── Q2.png
+	└── Q3.png
 ```
 
-## Run Instructions
-Choose one server and run it with a port number.
+## 🗂️ File Mapping
+| File | Assignment Question | Concurrency Model |
+| :--- | :--- | :--- |
+| `server_poll.c` | **Q1** | Single-threaded, non-blocking I/O multiplexing (`poll`) |
+| `server_thread.c` | **Q2** | Multi-threaded (one detached thread per client, mutex-locked) |
+| `server_select.c` | **Q3** | Single-threaded, non-blocking I/O multiplexing (`select`) |
+| `client.c` | **All** | Universal chat client (uses `poll` for stdin/socket reading) |
 
-### Q1: poll() server
+## 🚀 Key Features & Edge Cases Handled
+To ensure enterprise-grade stability, all servers implement the following safeguards:
+* **Thread Safety (Q2):** Utilizes `pthread_mutex_t` to lock the global client array during connection, disconnection, and broadcasting to prevent race conditions.
+* **Spurious Wakeup Protection (Q1 & Q3):** Listening sockets are set to `O_NONBLOCK` using `fcntl()` to prevent the server from hanging if a client disconnects before `accept()` is called.
+* **`SIGPIPE` Immunity:** Uses `signal(SIGPIPE, SIG_IGN)` to prevent the server from crashing if it attempts to `send()` data to a client that has abruptly closed its socket.
+* **Partial Send Handling:** Custom `send_all()` loops guarantee that large messages are fully transmitted even if the OS buffer is temporarily full.
+* **Graceful Disconnects:** Dynamically removes clients from tracking arrays/sets upon detecting `recv()` returning `0`, freeing up slots for new connections.
+* **`FD_SETSIZE` Guards (Q3):** Explicitly checks and rejects file descriptors exceeding the `select()` limit (typically 1024).
+
+## 🛠️ Compilation Instructions (Linux/WSL)
+You can compile the files using the GNU C Compiler (GCC). Since the multithreaded server uses POSIX threads, the `-pthread` flag is strictly required.
+
+```bash
+gcc -Wall -Wextra server_poll.c -o server_poll
+gcc -Wall -Wextra server_thread.c -o server_thread -pthread
+gcc -Wall -Wextra server_select.c -o server_select
+gcc -Wall -Wextra client.c -o client
+```
+
+## 🏃‍♂️ Execution & Testing Guide
+### 1. Start a Server
+
+Open a terminal and start one of the servers on a port of your choice (e.g., 8080).
+
+To run the `poll()` server (Q1):
+
 ```bash
 ./server_poll 8080
 ```
 
-### Q2: multithreaded server
+To run the multithreaded server (Q2):
+
 ```bash
 ./server_thread 8081
 ```
 
-### Q3: select() server
+To run the `select()` server (Q3):
+
 ```bash
 ./server_select 8082
 ```
 
-### Client (for any server)
-Open multiple terminals and run:
+### 2. Connect Clients
+
+Open multiple new terminal windows/panes to act as clients. Run the following command in each, matching the port of the server you started:
 
 ```bash
 ./client 127.0.0.1 8080
 ```
 
-Replace port `8080` with whichever server port you started.
+### 3. Test the Broadcast
 
-## Example Test Procedure
-1. Start one server in Terminal 1 (example: `./server_poll 8080`).
-2. Open Terminal 2 and Terminal 3.
-3. Start client in both terminals:
-   - `./client 127.0.0.1 8080`
-4. Type `Hello from client A` in Terminal 2 client.
-5. Verify Terminal 3 client receives:
-   - `[Client <fd>]: Hello from client A`
-6. Close one client (Ctrl+C) and verify server logs clean disconnection without crashing.
+1. Type a message in Client 1 and press Enter.
+2. Verify the message appears in Client 2 and Client 3 as `[Client <FD>]: <message>`.
+3. Note that Client 1 (the sender) does not receive its own message back.
+4. Press `Ctrl+C` on Client 2.
+5. Observe the server logs confirming `Client <FD> disconnected` without crashing the server or affecting Client 1 and Client 3.
 
-## Notes for Evaluation
-- The sender does not receive its own broadcast.
-- `SO_REUSEADDR` is enabled for quick restart after stopping server.
-- `SIGPIPE` is ignored to prevent server/client crash when sending to closed sockets.
-- All critical system calls include error checks and cleanup paths.
-- The `select()` implementation handles `FD_SETSIZE` limit explicitly.
+## 📸 Execution Screenshots
 
-## Limitations
-- Message boundaries follow TCP stream behavior; each `recv` chunk is broadcast as received.
-- Maximum clients:
-  - `server_poll.c`: 100 clients (configurable via `MAX_CLIENTS`)
-  - `server_thread.c`: 100 clients (configurable via `MAX_CLIENTS`)
-  - `server_select.c`: limited by `FD_SETSIZE`
+### Question 1 (`server_poll.c`)
+![Q1 Execution Screenshot](public/Q1.png)
+
+### Question 2 (`server_thread.c`)
+![Q2 Execution Screenshot](public/Q2.png)
+
+### Question 3 (`server_select.c`)
+![Q3 Execution Screenshot](public/Q3.png)
+
+
+## ✅ Conclusion
+
+This lab demonstrates three effective approaches for building a multi-client TCP chat server in C: `poll()`, `pthread`-based multithreading, and `select()`. All implementations successfully support concurrent client communication, reliable message broadcasting, and robust client disconnection handling. Together, these solutions provide a clear comparison of concurrency models and their practical trade-offs in socket programming.
